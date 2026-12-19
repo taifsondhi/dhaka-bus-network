@@ -1,0 +1,19 @@
+route_id,route_name,stops
+R01,Abdullahpur - Sadarghat (via Rampura),ABD;APT;KHL;KUR;BSD;NTB;BAD;RMP;MLB;MCK;KKR;PLT;GLS;SDG
+R02,Tongi - Jatrabari (via Khilgaon),TNG;ABD;HBD;AZM;JSM;APT;KHL;KUR;NTB;BAD;RMP;KLG;KMP;SYD;JTB
+R03,Pallabi - Motijheel (via Farmgate),PLB;MR11;MR10;KZP;SWP;TLT;AGR;BJS;FMG;KWB;BMT;SHB;PRC;PLT;MTJ
+R04,Gabtoli - Jatrabari (via Science Lab),GBT;TEC;KLP;SYM;ASG;DH27;SCL;NLK;AZP;GLS;SYD;JTB
+R05,Mirpur 1 - Motijheel (via Mirpur Road),MR1;TEC;KLP;SYM;ASG;DH27;SCL;SHB;PRC;PLT;MTJ
+R06,Mirpur 10 - Banasree (via Gulshan),MR10;MR14;KCK;KKL;BNN;GL2;GL1;BAD;RMP;BNS
+R07,Gabtoli - Abdullahpur (via Mirpur),GBT;MR1;MR2;MR10;MR11;PLB;APT;JSM;AZM;HBD;ABD
+R08,Mohammadpur - Kamalapur (via Moghbazar),MPR;ASG;FMG;KWB;BMT;MGB;SNT;PLT;MTJ;KMP
+R09,Abdullahpur - Gulistan (via Airport Road),ABD;AZM;APT;KHL;KUR;KKL;MHK;JHG;BJS;FMG;KWB;BMT;SHB;PRC;GLS
+R10,Mohakhali - Sadarghat (via Satrasta),MHK;SAT;MGB;KKR;PLT;GLS;SDG
+R11,Gulistan - Signboard (via Jatrabari),GLS;JTB;SAK;SGB
+R12,Mirpur 14 - Jatrabari (via Malibagh),MR14;KCK;JHG;MHK;SAT;MGB;MLB;KLG;KMP;SYD;JTB
+R13,Bashundhara - Motijheel (via Gulshan),BSD;NTB;GL2;GL1;MHK;SAT;KWB;BMT;SHB;PRC;MTJ
+R14,Azimpur - House Building (via Bijoy Sarani),AZP;NLK;SCL;FMG;BJS;JHG;MHK;KKL;KUR;KHL;APT;JSM;AZM;HBD
+R15,Gabtoli - Badda (via Agargaon),GBT;TEC;KLP;SYM;AGR;BJS;JHG;MHK;GL1;BAD
+R16,Mohammadpur - Pallabi (via Mirpur 1),MPR;SYM;KLP;MR1;MR2;MR10;MR11;PLB
+R17,Banasree - Sadarghat (via Shantinagar),BNS;RMP;MLB;MCK;SNT;PLT;GLS;SDG
+R18,Dhanmondi 27 - Sadarghat (via Lalbagh),DH27;SCL;NLK;AZP;LLB;SDG

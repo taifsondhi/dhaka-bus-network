@@ -1,0 +1,64 @@
+stop_id,name,lat,lon,area
+TNG,Tongi,23.8960,90.4040,North
+ABD,Abdullahpur,23.8790,90.4007,Uttara
+HBD,House Building,23.8727,90.4005,Uttara
+AZM,Azampur,23.8676,90.4006,Uttara
+JSM,Jasimuddin,23.8610,90.4000,Uttara
+APT,Airport,23.8513,90.4078,Airport
+KHL,Khilkhet,23.8295,90.4205,Khilkhet
+KUR,Kuril Bishwa Road,23.8203,90.4212,Kuril
+BSD,Bashundhara (NSU Gate),23.8151,90.4255,Bashundhara
+NTB,Notun Bazar,23.7975,90.4235,Badda
+BAD,Badda,23.7805,90.4260,Badda
+RMP,Rampura,23.7610,90.4210,Rampura
+BNS,Banasree,23.7630,90.4350,Rampura
+MLB,Malibagh,23.7490,90.4125,Malibagh
+MCK,Mouchak,23.7465,90.4100,Malibagh
+SNT,Shantinagar,23.7398,90.4135,Shantinagar
+KKR,Kakrail,23.7395,90.4050,Kakrail
+PLT,Paltan,23.7335,90.4120,Paltan
+GLS,Gulistan,23.7240,90.4120,Gulistan
+MTJ,Motijheel,23.7330,90.4180,Motijheel
+KMP,Kamalapur,23.7320,90.4260,Motijheel
+KLG,Khilgaon,23.7520,90.4240,Khilgaon
+SYD,Sayedabad,23.7130,90.4290,Jatrabari
+JTB,Jatrabari,23.7105,90.4345,Jatrabari
+SAK,Shonir Akhra,23.7020,90.4470,Jatrabari
+SGB,Signboard,23.6935,90.4800,Narayanganj Road
+SDG,Sadarghat,23.7065,90.4105,Old Dhaka
+LLB,Lalbagh,23.7185,90.3885,Old Dhaka
+AZP,Azimpur,23.7270,90.3860,Azimpur
+NLK,Nilkhet,23.7330,90.3860,Azimpur
+SCL,Science Lab,23.7385,90.3835,Dhanmondi
+SHB,Shahbag,23.7385,90.3955,Shahbag
+PRC,Press Club,23.7300,90.4040,Segunbagicha
+BMT,Bangla Motor,23.7465,90.3955,Kawran Bazar
+KWB,Karwan Bazar,23.7510,90.3930,Kawran Bazar
+MGB,Moghbazar,23.7480,90.4040,Moghbazar
+SAT,Satrasta,23.7570,90.4000,Tejgaon
+FMG,Farmgate,23.7575,90.3900,Farmgate
+BJS,Bijoy Sarani,23.7645,90.3890,Tejgaon
+JHG,Jahangir Gate,23.7720,90.3990,Mohakhali
+MHK,Mohakhali,23.7780,90.4050,Mohakhali
+GL1,Gulshan 1,23.7808,90.4167,Gulshan
+GL2,Gulshan 2,23.7925,90.4148,Gulshan
+BNN,Banani,23.7937,90.4045,Banani
+KKL,Kakoli,23.7950,90.4010,Banani
+DH27,Dhanmondi 27,23.7560,90.3750,Dhanmondi
+ASG,Asad Gate,23.7600,90.3730,Mohammadpur
+MPR,Mohammadpur,23.7650,90.3600,Mohammadpur
+SYM,Shyamoli,23.7745,90.3655,Shyamoli
+KLP,Kallyanpur,23.7820,90.3610,Kallyanpur
+TEC,Technical,23.7880,90.3540,Kallyanpur
+GBT,Gabtoli,23.7830,90.3440,Gabtoli
+MR1,Mirpur 1,23.7980,90.3530,Mirpur
+MR2,Mirpur 2,23.8040,90.3600,Mirpur
+MR10,Mirpur 10,23.8070,90.3685,Mirpur
+MR11,Mirpur 11,23.8180,90.3660,Mirpur
+PLB,Pallabi,23.8250,90.3650,Mirpur
+MR14,Mirpur 14,23.7990,90.3870,Mirpur
+KCK,Kochukhet,23.7890,90.3890,Cantonment
+KZP,Kazipara,23.7980,90.3725,Mirpur
+SWP,Shewrapara,23.7905,90.3755,Mirpur
+TLT,Taltola,23.7840,90.3770,Agargaon
+AGR,Agargaon,23.7780,90.3800,Agargaon
