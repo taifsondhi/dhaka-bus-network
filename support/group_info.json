@@ -1,8 +1,8 @@
 {
   "course": "CSE 173",
   "course_title": "Discrete Mathematics",
-  "section": "10",
-  "group": 10,
+  "section": "4",
+  "group": 5,
   "instructor": "M. Shifat-E-Rabbi (MSRb)",
   "university": "North South University, Dhaka, Bangladesh",
   "project_title": "Dhaka Bus Network as a Graph: Connectivity, Shortest Paths and Minimum Spanning Tree",

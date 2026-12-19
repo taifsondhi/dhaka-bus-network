@@ -1,7 +1,7 @@
 /*
  * ==========================================================================
  *  DHAKA BUS NETWORK AS A GRAPH
- *  CSE 173 (Discrete Mathematics), Section 10, Group 10 - North South University
+ *  CSE 173 (Discrete Mathematics), Section 4, Group 5 - North South University
  *  M.A Taif Sondhi (2211630042), Ananna Afrin Borsa (2312514042)
  * ==========================================================================
  *  Dhaka's bus routes are modelled as an undirected weighted graph:
@@ -290,7 +290,7 @@ static void menu(const Graph *g)
 {
     char a[NAME_LEN], b[NAME_LEN];
     for (;;) {
-        printf("\n%sDhaka Bus Network - CSE 173 Group 10%s   (%d stops, %d routes)\n", C_BLD, C_RST, g->n, g->nroutes);
+        printf("\n%sDhaka Bus Network - CSE 173 Group 5%s    (%d stops, %d routes)\n", C_BLD, C_RST, g->n, g->nroutes);
         printf("  1) Graph summary              6) List all stops\n");
         printf("  2) Connectivity analysis      7) Dijkstra step by step\n");
         printf("  3) Shortest route A -> B      8) Kruskal step by step\n");

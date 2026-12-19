@@ -7,9 +7,9 @@
 ![Language](https://img.shields.io/badge/language-C99-00599C?style=flat-square&logo=c&logoColor=white)
 ![Tests](https://img.shields.io/badge/self--tests-16%2F16%20passing-2ea44f?style=flat-square)
 ![Course](https://img.shields.io/badge/CSE%20173-Discrete%20Mathematics-6f42c1?style=flat-square)
-![University](https://img.shields.io/badge/North%20South%20University-Group%2010-0B5ED7?style=flat-square)
+![University](https://img.shields.io/badge/North%20South%20University-Group%205-0B5ED7?style=flat-square)
 
-**CSE 173 (Discrete Mathematics) · Section 10 · Group 10 · North South University**
+**CSE 173 (Discrete Mathematics) · Section 4 · Group 5 · North South University**
 
 | Member | Student ID |
 |---|---|
@@ -91,7 +91,7 @@ Add `--no-color` if your terminal shows strange characters. You can type a stop 
 <summary><b>The menu</b></summary>
 
 ```text
-Dhaka Bus Network - CSE 173 Group 10   (63 stops, 18 routes)
+Dhaka Bus Network - CSE 173 Group 5    (63 stops, 18 routes)
   1) Graph summary              6) List all stops
   2) Connectivity analysis      7) Dijkstra step by step
   3) Shortest route A -> B      8) Kruskal step by step

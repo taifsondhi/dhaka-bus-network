@@ -43,7 +43,7 @@ LINE_H = 33
 PAD_X, PAD_Y = 48, 36
 COLS = 118
 PROMPT = "~/dhaka-bus-network $ "
-CAPTION = u"CSE 173 · Group 10 · Dhaka Bus Network demo"
+CAPTION = u"CSE 173 · Group 5 · Dhaka Bus Network demo"
 
 STEPS = [
     ("build", None, 2.0),
@@ -183,7 +183,7 @@ def main():
     try:
         tl = Timeline(tmp)
         tl.add(card("Dhaka Bus Network as a Graph", "Connectivity  ·  Shortest paths  ·  Minimum spanning tree",
-                    "CSE 173 Discrete Mathematics  —  Group 10  —  written in C"), 3.0)
+                    "CSE 173 Discrete Mathematics  —  Group 5  —  written in C"), 3.0)
         for kind, arg, hold in STEPS:
             if kind == "fig":
                 tl.add(figure_frame(os.path.join(FIG, arg)), hold)
