@@ -1,0 +1,35 @@
+% Shared preamble for the update and final reports (IEEE double-column).
+\usepackage{cite}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxmath}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+  ItalicFont=*-italic, BoldItalicFont=*-bolditalic]  % Times, as IEEE requires
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{eso-pic}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../../others/figures/}}
+\input{build/numbers.tex}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+
+% Course header above the top margin of the first page (no cover page).
+\newcommand{\CourseHeader}{%
+  \AddToShipoutPictureFG*{%
+    \AtPageUpperLeft{%
+      \raisebox{-0.62in}{%
+        \makebox[\paperwidth][c]{%
+          \parbox{0.86\paperwidth}{\centering\footnotesize
+            \textbf{\CourseCode{} (\CourseTitle), Section \CourseSection}\quad$\vert$\quad
+            \textbf{Project Group \GroupNo}\\[1pt]
+            \MemberList}}}}}}

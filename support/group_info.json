@@ -1,0 +1,21 @@
+{
+  "course": "CSE 173",
+  "course_title": "Discrete Mathematics",
+  "section": "10",
+  "group": 10,
+  "instructor": "M. Shifat-E-Rabbi (MSRb)",
+  "university": "North South University, Dhaka, Bangladesh",
+  "project_title": "Dhaka Bus Network as a Graph: Connectivity, Shortest Paths and Minimum Spanning Tree",
+  "members": [
+    {
+      "name": "M.A Taif Sondhi",
+      "id": "2211630042",
+      "email": "taif.sondhi@northsouth.edu"
+    },
+    {
+      "name": "Ananna Afrin Borsa",
+      "id": "2312514042",
+      "email": ""
+    }
+  ]
+}

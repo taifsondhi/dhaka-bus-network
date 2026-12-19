@@ -1,0 +1,605 @@
+\documentclass[conference]{IEEEtran}
+\input{preamble.tex}
+
+\begin{document}
+\CourseHeader
+\title{\ProjectTitle}
+\author{\IEEEauthorblockN{Group \GroupNo, \CourseCode{} (\CourseTitle) Section \CourseSection}
+\IEEEauthorblockA{Department of Electrical and Computer Engineering, \University\\
+Course instructor: \Instructor}}
+\maketitle
+
+\begin{abstract}
+Dhaka has thousands of buses but no published network map, so commuters cannot easily answer
+basic questions such as whether two places are connected, what the shortest way between them is,
+or which junctions the whole system depends on. We show that these are classical problems of
+discrete mathematics once the bus system is written down as a graph. We compile a dataset of
+\NRoutes{} representative bus corridors serving \NStops{} major stops and model it as a simple
+undirected weighted graph with \NEdges{} edges and \TotalKm\,km of road. On this graph we
+implement, from first principles, breadth-first and depth-first search, Warshall's transitive
+closure, Tarjan's cut-vertex and bridge algorithm, Dijkstra's and Floyd--Warshall's shortest
+path algorithms, a transfer-minimising search on a layered state graph, and Kruskal's and Prim's
+minimum spanning tree (MST) algorithms. The network is connected but fragile at its edges:
+\NCut{} single stops and \NBridges{} road segments can each disconnect it, and closing \WorstStop{}
+cuts off \WorstStopLost{} stops in the north. Every pair of stops is reachable with at most
+\MaxTransfers{} bus changes, with \DirectPct\% reachable by a single bus. An MST of
+\MSTKm\,km---only \MSTPct\% of the network---keeps all stops connected, which quantifies both the
+minimum backbone the city must protect and the \Cyclomatic{} redundant segments that give
+commuters alternatives. All algorithms are validated against an independent library in an
+automated test suite.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Graph theory, public transport, connectivity, shortest path, minimum spanning tree, Dhaka.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+Dhaka is one of the most densely populated cities in the world, and buses remain the main mode of
+motorised travel for most of its residents. Yet the bus system is largely informal: routes are
+run by many private operators, stops are known by local landmark names, and there is no single,
+official map of which bus goes where. A new student travelling from Mirpur to North South
+University (NSU) in Bashundhara typically relies on asking people.
+
+Whether anyone draws it or not, however, the bus system \emph{is} a graph. Each stop is a vertex
+and each road segment that some bus drives between two consecutive stops is an edge. With this
+view, everyday questions become precise mathematical ones:
+\begin{itemize}
+  \item \emph{Can I get there at all?} --- Is there a path between two vertices? Is the graph
+        connected, and if not, what are its connected components?
+  \item \emph{What is the best way?} --- What is the shortest path, where ``shortest'' can mean
+        fewest kilometres, fewest stops, or fewest bus changes?
+  \item \emph{What is the essential backbone?} --- What is the minimum total length of road that
+        must stay open so that every stop remains reachable (a minimum spanning tree)?
+  \item \emph{Where is the system fragile?} --- Which single stop (cut vertex) or road segment
+        (bridge) would split the network if it were blocked?
+\end{itemize}
+
+This project answers these questions for a representative model of Dhaka's bus network. Our
+contributions are: (i) a clean, documented and reproducible dataset of stops and routes;
+(ii) from-scratch implementations of the relevant algorithms from the \CourseCode{} syllabus and
+beyond, each accompanied by its correctness argument and complexity; (iii) a transfer-aware
+journey planner based on a layered state graph; (iv) a robustness analysis of the network; and
+(v) an automated validation of every algorithm against the NetworkX library \cite{networkx}.
+
+The rest of the report is organised as follows. Section~\ref{sec:related} reviews related work.
+Section~\ref{sec:prelim} fixes notation and recalls the theory we rely on.
+Section~\ref{sec:data} describes the dataset and graph construction. Section~\ref{sec:methods}
+presents the algorithms, and Section~\ref{sec:impl} the software. Section~\ref{sec:results}
+reports the results, Section~\ref{sec:discussion} discusses their meaning and limitations, and
+Section~\ref{sec:conclusion} concludes.
+
+%=====================================================================
+\section{Related Work}\label{sec:related}
+Modelling transport systems as graphs goes back to Euler's 1736 solution of the K\"onigsberg
+bridges problem, which is usually regarded as the birth of graph theory \cite{euler}. In modern
+transport research, public transport networks are commonly studied in several ``spaces''
+\cite{sienkiewicz,vonferber}: in \emph{L-space} vertices are stops and edges join consecutive
+stops of a route (the model we use for distances); in \emph{P-space} two stops are adjacent if a
+single route serves both, so path length counts transfers. Sienkiewicz and Ho\l{}yst analysed 22
+Polish city networks in this way \cite{sienkiewicz}, and von Ferber \emph{et al.} compared
+networks of 14 major cities \cite{vonferber}. Derrible and Kennedy surveyed how graph-theoretic
+indicators such as connectivity, directness and redundancy inform transit network design
+\cite{derrible}. Our transfer search realises the P-space idea implicitly through a layered state
+graph, without building the dense P-space graph explicitly.
+
+The algorithms we use are classical: breadth-first and depth-first search, Warshall's Boolean
+closure \cite{warshall}, Tarjan's depth-first search technique for biconnectivity
+\cite{tarjan,hopcroft}, Dijkstra's single-source shortest path algorithm \cite{dijkstra}, Floyd's
+all-pairs algorithm \cite{floyd}, and the MST algorithms of Kruskal \cite{kruskal} and Prim
+\cite{prim}. Standard treatments appear in Rosen \cite{rosen} and Cormen \emph{et al.} \cite{clrs}.
+To our knowledge there is no openly available graph model of Dhaka's bus routes intended for
+teaching, which motivates our dataset.
+
+%=====================================================================
+\section{Preliminaries}\label{sec:prelim}
+\begin{definition}
+A \emph{simple undirected graph} is a pair $G=(V,E)$ where $V$ is a finite set of vertices and
+$E\subseteq\{\{u,v\}: u,v\in V,\ u\neq v\}$. A \emph{weighted} graph adds $w:E\to\mathbb{R}_{\ge 0}$.
+The \emph{degree} $\deg(v)$ is the number of edges incident to $v$.
+\end{definition}
+
+\begin{theorem}[Handshake lemma]
+In any graph, $\sum_{v\in V}\deg(v)=2|E|$. Consequently the number of odd-degree vertices is even.
+\end{theorem}
+\begin{proof}
+Every edge $\{u,v\}$ contributes exactly one to $\deg(u)$ and one to $\deg(v)$.
+\end{proof}
+
+\begin{definition}
+A \emph{path} is a sequence of distinct vertices $v_0,\dots,v_k$ with $\{v_{i-1},v_i\}\in E$.
+$G$ is \emph{connected} if every pair of vertices is joined by a path. A \emph{connected
+component} is a maximal connected subgraph. A vertex $v$ is a \emph{cut vertex} (articulation
+point) if $G-v$ has more components than $G$; an edge $e$ is a \emph{bridge} if $G-e$ does.
+\end{definition}
+
+Viewing adjacency as a relation $R\subseteq V\times V$, the relation ``$u$ can reach $v$'' is the
+transitive closure $R^{*}=\bigcup_{k\ge1}R^{k}$. With the 0--1 adjacency matrix $M_R$,
+$M_{R^*}=M_R\vee M_R^{[2]}\vee\cdots\vee M_R^{[n]}$ (Boolean powers) \cite{rosen}; Warshall's
+algorithm computes this in $O(n^3)$ without forming the powers.
+
+\begin{definition}
+A \emph{tree} is a connected acyclic graph. A \emph{spanning tree} of a connected graph $G$ is a
+subgraph that is a tree and contains every vertex of $G$. A \emph{minimum spanning tree} minimises
+the total edge weight.
+\end{definition}
+
+\begin{theorem}
+A tree with $n$ vertices has exactly $n-1$ edges. Hence a connected graph with $n$ vertices,
+$m$ edges and $c=1$ component has exactly $m-n+1$ edges outside any spanning tree (the
+\emph{cyclomatic number}); each such edge closes a distinct cycle.
+\end{theorem}
+
+\begin{theorem}[Cut property]
+Let $S\subset V$ be non-empty. If $e$ is a minimum-weight edge with exactly one endpoint in $S$,
+then some MST contains $e$.
+\end{theorem}
+\begin{proof}[Sketch]
+Take an MST $T$ without $e$. Adding $e$ creates a cycle that crosses the cut $(S,V\setminus S)$
+at least twice, so it contains another crossing edge $f$ with $w(f)\ge w(e)$. Then
+$T-f+e$ is a spanning tree of weight at most $w(T)$, hence also minimum.
+\end{proof}
+
+%=====================================================================
+\section{Dataset and Graph Construction}\label{sec:data}
+\subsection{Stops and routes}
+Since no official machine-readable dataset of Dhaka's bus routes is available, we compiled one
+for this project. The file \texttt{data/stops.csv} lists \NStops{} major stops with an identifier,
+name, approximate latitude/longitude and area; \texttt{data/routes.csv} lists \NRoutes{} routes,
+each as an ordered sequence of stop identifiers (Table~\ref{tab:routes}, Fig.~\ref{fig:network}). The routes are
+\emph{representative corridors} modelled on commonly used services---for example
+Abdullahpur--Sadarghat via Rampura, Pallabi--Motijheel via Farmgate, Gabtoli--Abdullahpur via
+Mirpur, and Gulistan--Signboard along the Dhaka--Chattogram highway---simplified to their major
+stops. On average a route has \AvgRouteLen{} stops. We include NSU's Bashundhara gate as a stop so
+the planner is directly useful to our classmates.
+
+\begin{table}[t]
+  \centering
+  \caption{The \NRoutes{} modelled bus routes}
+  \label{tab:routes}
+  \scriptsize
+  \begin{tabular}{@{}llrr@{}}
+    \toprule
+    ID & Corridor & Stops & km \\
+    \midrule
+    \RouteRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+
+\begin{figure*}[!t]
+  \centering
+  \includegraphics[width=0.62\textwidth]{network.png}
+  \caption{The modelled Dhaka bus network drawn at true coordinates: \NStops{} stops (vertices), \NEdges{} road segments (edges) and \NRoutes{} routes (colours). Routes that share a segment are drawn slightly offset.}
+  \label{fig:network}
+\end{figure*}
+
+\subsection{From routes to a graph}
+Let $\mathcal{R}$ be the set of routes, each a sequence $(s_1,\dots,s_k)$. We define
+\[
+  E=\big\{\{s_i,s_{i+1}\} : (s_1,\dots,s_k)\in\mathcal{R},\ 1\le i<k\big\}.
+\]
+Several routes may share a segment; in the simple graph it is a single edge, but we store the
+set of routes that use each edge, which the transfer search needs. Edge weights estimate road
+distance as
+\[
+  w(u,v)=\alpha\cdot 2r\arcsin\!\sqrt{\sin^2\tfrac{\Delta\varphi}{2}+\cos\varphi_u\cos\varphi_v\sin^2\tfrac{\Delta\lambda}{2}},
+\]
+the haversine great-circle distance ($r=6371$\,km) scaled by a detour factor $\alpha=\DetourFactor$,
+a common rule of thumb for urban street networks. All weights are positive, which Dijkstra's
+algorithm requires.
+
+\subsection{Basic properties}
+The graph has $|V|=\NStops$, $|E|=\NEdges$, total length \TotalKm\,km and density
+$2|E|/(|V|(|V|-1))=\Density$, i.e.\ it is very sparse, as road networks are. The average degree
+is \AvgDeg{} and the maximum is \MaxDeg. The degree sum is $\DegSum=2|E|$, confirming the
+handshake lemma; this check runs automatically and would expose any corrupted edge list. There
+are \NOdd{} odd-degree stops (an even number, as the lemma predicts), so by Euler's theorem the
+network has no Euler circuit: no bus could traverse every segment exactly once and return. The
+best-connected hubs are \HubNames{} (Fig.~\ref{fig:degree}); the only terminals of degree one
+are \LeafNames.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\columnwidth]{degree_hist.png}
+  \caption{Degree distribution. Most stops have degree 2--4; there are no ``super hubs''.}
+  \label{fig:degree}
+\end{figure}
+
+%=====================================================================
+\section{Methods}\label{sec:methods}
+All algorithms operate on an adjacency list \texttt{adj[u] = \{v: w(u,v)\}}, which uses
+$O(n+m)$ memory; we write $n=|V|$, $m=|E|$. Table~\ref{tab:complexity} summarises their costs.
+
+\subsection{Connectivity}
+\emph{Traversal and components.} Breadth-first search (BFS) from $s$ visits every vertex
+reachable from $s$ in $O(n+m)$ time. Repeating BFS from each unvisited vertex partitions $V$ into
+connected components; $G$ is connected iff there is exactly one.
+
+\emph{Reachability matrix.} To connect with the relations part of the course, we also compute the
+transitive closure of the adjacency relation with Warshall's algorithm \cite{warshall}:
+$W_0=M_R$ and $W_k[i][j]=W_{k-1}[i][j]\vee(W_{k-1}[i][k]\wedge W_{k-1}[k][j])$. After $n$ rounds,
+$W_n=M_{R^*}$. The invariant is that $W_k[i][j]=1$ iff there is a path from $i$ to $j$ whose
+interior vertices lie in $\{1,\dots,k\}$.
+
+\emph{Cut vertices and bridges.} A naive method deletes each vertex and re-runs BFS
+($O(n(n+m))$). Tarjan's algorithm \cite{tarjan} does it in one DFS. Let $\mathrm{disc}(u)$ be the
+discovery time and
+$\mathrm{low}(u)=\min\{\mathrm{disc}(u),\ \mathrm{disc}(x)\}$ over all $x$ reachable from the DFS
+subtree of $u$ by one back edge. Then (i) the DFS root is a cut vertex iff it has at least two
+children; (ii) a non-root $u$ is a cut vertex iff it has a child $c$ with
+$\mathrm{low}(c)\ge\mathrm{disc}(u)$, i.e.\ no vertex below $c$ can climb above $u$ without
+passing through $u$; and (iii) a tree edge $(u,c)$ is a bridge iff $\mathrm{low}(c)>\mathrm{disc}(u)$.
+Algorithm~\ref{alg:tarjan} gives the recursive form; we implement the same DFS iteratively with an explicit stack to avoid Python's recursion limit.
+
+\begin{algorithm}[t]
+\caption{Cut vertices and bridges (Tarjan low-link DFS)}\label{alg:tarjan}
+\footnotesize
+\begin{algorithmic}[1]
+\Procedure{Visit}{$u$}
+  \State $\mathrm{disc}[u]\gets\mathrm{low}[u]\gets t$; $t\gets t+1$; $\mathit{children}\gets 0$
+  \ForAll{$v\in\mathrm{adj}(u)$}
+    \If{$v$ not discovered}
+      \State $\pi[v]\gets u$; $\mathit{children}\gets\mathit{children}+1$; \Call{Visit}{$v$}
+      \State $\mathrm{low}[u]\gets\min(\mathrm{low}[u],\mathrm{low}[v])$
+      \If{$\pi[u]\neq\textsc{nil}$ \textbf{and} $\mathrm{low}[v]\ge\mathrm{disc}[u]$} mark $u$ as cut vertex \EndIf
+      \If{$\mathrm{low}[v]>\mathrm{disc}[u]$} mark $\{u,v\}$ as bridge \EndIf
+    \ElsIf{$v\neq\pi[u]$}
+      \State $\mathrm{low}[u]\gets\min(\mathrm{low}[u],\mathrm{disc}[v])$ \Comment{back edge}
+    \EndIf
+  \EndFor
+  \If{$\pi[u]=\textsc{nil}$ \textbf{and} $\mathit{children}\ge 2$} mark $u$ as cut vertex \EndIf
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+
+\subsection{Shortest paths under three criteria}
+\emph{Minimum distance (Dijkstra).} Algorithm~\ref{alg:dijkstra} keeps tentative distances in a
+binary heap. Because all weights are non-negative, the vertex with the smallest tentative
+distance can never be improved later, so it is settled correctly \cite{dijkstra,clrs}. With a
+heap the running time is $O((n+m)\log n)$. Predecessor pointers reconstruct the path.
+
+\begin{algorithm}[t]
+\caption{Dijkstra's algorithm (lazy-deletion heap)}\label{alg:dijkstra}
+\footnotesize
+\begin{algorithmic}[1]
+\State $d[s]\gets 0$; $d[v]\gets\infty$ for $v\neq s$; $H\gets\{(0,s)\}$; $S\gets\emptyset$
+\While{$H\neq\emptyset$}
+  \State $(\delta,u)\gets$ \Call{ExtractMin}{$H$}
+  \If{$u\in S$} \textbf{continue} \EndIf
+  \State $S\gets S\cup\{u\}$
+  \ForAll{$v\in\mathrm{adj}(u)$}
+    \If{$\delta+w(u,v)<d[v]$}
+      \State $d[v]\gets\delta+w(u,v)$; $\pi[v]\gets u$; insert $(d[v],v)$ into $H$
+    \EndIf
+  \EndFor
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\emph{Fewest stops (BFS).} In the unweighted graph BFS discovers vertices in non-decreasing order
+of hop count, so the BFS tree gives a path with the fewest stops in $O(n+m)$.
+
+\emph{Fewest transfers.} Commuters often care most about how many times they must change buses.
+Neither of the above captures this, because a transfer happens \emph{at} a vertex. We therefore
+build an implicit layered \emph{state graph} whose states are pairs $(v,r)$ with $v$ a stop on
+route $r$. Riding to the next or previous stop of $r$ costs $(0,1)$ (no transfer, one stop);
+switching to another route $r'$ through $v$ costs $(1,0)$. Costs are compared
+lexicographically, so Dijkstra on this state graph minimises transfers first and stops second.
+The state graph has $\sum_r|r|$ states, which equals the total length of all route lists,
+so it remains small. This construction realises the P-space model of
+\cite{sienkiewicz,vonferber} without materialising its dense edge set.
+
+\emph{All pairs.} For network-wide statistics (eccentricity, radius, diameter, average distance)
+we run Floyd--Warshall \cite{floyd}: $D_k[i][j]=\min(D_{k-1}[i][j],D_{k-1}[i][k]+D_{k-1}[k][j])$,
+$O(n^3)$. The eccentricity of $v$ is $\max_u d(v,u)$; the radius and diameter are the minimum and
+maximum eccentricities, attained at the \emph{centre} and \emph{periphery}.
+
+\subsection{Minimum spanning tree}
+
+\begin{algorithm}[t]
+\caption{Kruskal's MST with union--find}\label{alg:kruskal}
+\footnotesize
+\begin{algorithmic}[1]
+\State $T\gets\emptyset$; \Call{MakeSet}{$v$} for every $v\in V$
+\ForAll{$\{u,v\}\in E$ in non-decreasing order of $w$}
+  \If{\Call{Find}{$u$}$\neq$\Call{Find}{$v$}} \Comment{different trees: no cycle}
+    \State $T\gets T\cup\{\{u,v\}\}$; \Call{Union}{$u,v$}
+    \If{$|T|=|V|-1$} \textbf{break} \EndIf
+  \EndIf
+\EndFor
+\State \Return $T$
+\end{algorithmic}
+\end{algorithm}
+
+\emph{Kruskal} \cite{kruskal} (Algorithm~\ref{alg:kruskal}) sorts the edges by weight and adds an edge whenever its endpoints are
+in different trees of the current forest. A disjoint-set (union--find) structure with path
+compression and union by rank makes each test almost constant time, so the total is
+$O(m\log m)$, dominated by sorting. \emph{Prim} \cite{prim} grows a single tree from a root,
+repeatedly adding the lightest edge that leaves the tree, in $O(m\log n)$ with a heap. Both are
+correct by the cut property: Kruskal's chosen edge is the lightest edge across the cut between its
+endpoint's tree and the rest, and Prim's is the lightest edge across the cut (tree, rest). We
+additionally verify each result against the definition of a spanning tree: exactly $n-1$ edges,
+no cycle (no union--find merge fails), and a single component.
+
+\subsection{Robustness}
+For every stop $v$ we compute the components of $G-v$ and record how many stops are separated from
+the main network. For the busiest hub we also recompute all-pairs distances in $G-v$ and measure
+the percentage increase in distance for every pair whose shortest path got longer, which captures
+the cost of a closure even when the network stays connected.
+
+\begin{table}[t]
+  \centering
+  \caption{Algorithms, complexity and measured run time on our graph}
+  \label{tab:complexity}
+  \scriptsize
+  \begin{tabular}{@{}lll r@{}}
+    \toprule
+    Task & Algorithm & Complexity & ms \\
+    \midrule
+    Components & BFS & $O(n+m)$ & \TBFS \\
+    Reachability & Warshall & $O(n^3)$ & \TWarshall \\
+    Cut vertices, bridges & Tarjan DFS & $O(n+m)$ & \TTarjan \\
+    Single-source distance & Dijkstra & $O((n+m)\log n)$ & \TDijkstra \\
+    All-pairs distance & Floyd--Warshall & $O(n^3)$ & \TFloyd \\
+    Fewest transfers & Dijkstra on states & $O(N\log N)$ & \TTransfer \\
+    MST & Kruskal & $O(m\log m)$ & \TKruskal \\
+    MST & Prim & $O(m\log n)$ & \TPrim \\
+    \bottomrule
+  \end{tabular}\\[2pt]
+  {\scriptsize $N=\sum_r |r|$ route-stop states. Times are means on an Apple-silicon laptop, Python 3.9.}
+\end{table}
+
+%=====================================================================
+\section{Implementation}\label{sec:impl}
+The software is written in Python and organised exactly as required by the course: \texttt{main.py}
+is the entry point; \texttt{support/} holds the modules \texttt{graph.py} (data model and CSV
+loader), \texttt{connectivity.py}, \texttt{shortest\_path.py}, \texttt{spanning\_tree.py},
+\texttt{visualize.py} and the test-suite; \texttt{data/} holds the two CSV files; and
+\texttt{others/} holds the reports, presentations and demo video. The only third-party packages
+are Matplotlib \cite{matplotlib} for figures and NetworkX/pytest for testing; none of the analysed
+results depend on them.
+
+\texttt{main.py} offers an interactive menu and non-interactive sub-commands
+(\texttt{summary}, \texttt{connectivity}, \texttt{path A B}, \texttt{mst}, \texttt{close S},
+\texttt{figures}, \texttt{demo}). Stops can be entered by code or by (partial) name, e.g.\
+\texttt{python main.py path "Mirpur 10" Bashundhara}, which prints the km-optimal, stop-optimal
+and transfer-optimal plans and can save a map of the route.
+
+\emph{Validation.} The test-suite (11 tests) cross-checks our implementations against NetworkX
+\cite{networkx}: connectivity and component counts, cut vertices and bridges, Dijkstra distances
+for a grid of source--target pairs, BFS hop counts, MST weight for both Kruskal and Prim, and
+weighted radius and diameter. It also checks the handshake lemma, that Warshall's closure agrees
+with the components, that transfer plans consist of contiguous segments of real routes, and the
+behaviour on a small disconnected graph (a spanning forest is returned, unreachable targets give
+infinite distance). All tests pass.
+
+%=====================================================================
+\section{Results}\label{sec:results}
+\subsection{Connectivity}
+The network is connected: BFS finds \NComponents{} component and Warshall's closure marks all
+\ReachPairs{} of the \AllPairs{} ordered pairs as reachable. It is, however, not
+2-connected. Tarjan's algorithm finds \NCut{} cut vertices and \NBridges{} bridges
+(Fig.~\ref{fig:critical}, Table~\ref{tab:cut}). The most critical stop is \WorstStop: closing it
+separates \WorstStopLost{} northern stops (Uttara and Tongi) from the rest of the city, because in
+our model all northern routes funnel through it. Similarly, the Dhaka--Chattogram highway corridor
+beyond Jatrabari is a chain of bridges. In contrast, the dense core around Farmgate, Shahbag,
+Moghbazar and Motijheel has no cut vertex at all: every stop there lies on a cycle.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\columnwidth]{critical.png}
+  \caption{Cut vertices (red) and bridges (orange). Removing any one of them disconnects the network.}
+  \label{fig:critical}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Cut vertices and the stops each one strands}
+  \label{tab:cut}
+  \scriptsize
+  \begin{tabularx}{\columnwidth}{@{}l c X@{}}
+    \toprule
+    Closed stop & Stranded & Stops cut off \\
+    \midrule
+    \CutRows
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The weighted radius is \Radius\,km with centre \CentreNames, and the diameter is \Diameter\,km
+between \PeripheryNames. The average shortest-path distance over all pairs is \AvgKm\,km and the
+average fewest-stop path has \AvgHops{} stops.
+
+\subsection{Shortest paths}
+Table~\ref{tab:od} compares the three criteria on eight origin--destination pairs. For our own
+commute, Mirpur~10 $\rightarrow$ Bashundhara (NSU), Dijkstra gives \MRKm\,km over \MRHops{} stops
+(\MRPath; Fig.~\ref{fig:path}). The transfer-optimal plan needs \MRTransfers{} change
+(\MRLegs). The criteria disagree in instructive ways. From Gabtoli to Motijheel the fewest-stop
+path saves two stops but is 2.3\,km longer than the shortest path, and from Pallabi to Signboard
+the fewest-stop path is more than 8\,km longer. Conversely, for Asad Gate $\rightarrow$
+Kamalapur a single direct bus (route R08) is both transfer-free and within 0.1\,km of optimal.
+
+\begin{table*}[t]
+  \centering
+  \caption{Origin--destination queries under three optimality criteria}
+  \label{tab:od}
+  \footnotesize
+  \begin{tabular}{lcccccc}
+    \toprule
+    & \multicolumn{2}{c}{Dijkstra (minimum km)} & \multicolumn{2}{c}{BFS (minimum stops)} & \multicolumn{2}{c}{Minimum transfers} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+    Trip & km & stops & stops & km & transfers & stops \\
+    \midrule
+    \ODRows
+    \bottomrule
+  \end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\columnwidth]{path_MR10_BSD.png}
+  \caption{Shortest path from Mirpur 10 to Bashundhara (NSU gate) found by Dijkstra's algorithm.}
+  \label{fig:path}
+\end{figure}
+
+Over all ordered pairs, the transfer search shows that the network is well integrated in the
+P-space sense (Table~\ref{tab:transfers}): \DirectPct\% of trips need no change, \OneTransferPct\%
+need exactly one, and no trip needs more than \MaxTransfers. In other words, the P-space diameter
+of the network is \MaxTransfers{}+1 routes.
+
+\begin{table}[t]
+  \centering
+  \caption{Distribution of the minimum number of transfers over all ordered stop pairs}
+  \label{tab:transfers}
+  \footnotesize
+  \begin{tabular}{ccc}
+    \toprule
+    Transfers & Pairs & Share (\%) \\
+    \midrule
+    \TransferRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Minimum spanning tree}
+Kruskal's and Prim's algorithms return spanning trees of identical weight, \MSTKm\,km, each with
+\MSTEdges{} $=|V|-1$ edges (Fig.~\ref{fig:mst}), and both pass the spanning-tree verification.
+The MST keeps only \MSTPct\% of the network's \TotalKm\,km. The remaining \Cyclomatic{}
+$=|E|-|V|+1$ segments are exactly the edges that close cycles; they carry no connectivity of their
+own but provide the alternative routes that make shortest paths short and the core robust. The
+MST therefore answers a planning question directly: if the city could keep only a minimum of road
+open for buses (for example during flooding or a large event), these \MSTEdges{} segments keep
+every stop reachable at the lowest total length.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\columnwidth]{mst.png}
+  \caption{Minimum spanning tree (green) over the full network (grey).}
+  \label{fig:mst}
+\end{figure}
+
+
+\subsection{Worked traces of the algorithms}
+To make the algorithms concrete, Table~\ref{tab:dijkstra} lists the first twelve vertices settled
+by Dijkstra's algorithm from Mirpur~10, in order. Distances are non-decreasing down the table,
+which is exactly the invariant behind the algorithm's correctness: once a stop is settled, no
+later path can reach it more cheaply. The predecessor column is the shortest-path tree; following
+it backwards from any stop recovers its shortest route to Mirpur~10.
+
+\begin{table}[t]
+  \centering
+  \caption{Dijkstra trace from Mirpur 10: order in which stops are settled}
+  \label{tab:dijkstra}
+  \footnotesize
+  \begin{tabular}{rlrl}
+    \toprule
+    Step & Settled stop & $d$ (km) & Predecessor $\pi$ \\
+    \midrule
+    \DijkstraRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{Kruskal trace: edges in increasing weight, with the first rejections}
+  \label{tab:kruskal}
+  \footnotesize
+  \begin{tabular}{rlrl}
+    \toprule
+    \# & Edge & $w$ (km) & Decision \\
+    \midrule
+    \KruskalRows
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:kruskal} shows Kruskal's algorithm on the same graph. The shortest segments, all
+in the dense core, are accepted first. An edge is rejected only when union--find reports that its
+endpoints already lie in the same tree, i.e.\ adding it would close a cycle. In total
+\KruskalRejected{} edges are rejected, which equals the cyclomatic number $|E|-|V|+1=\Cyclomatic$,
+as the theory predicts.
+
+\subsection{Robustness}
+Removing stops one at a time, only the \NCut{} cut vertices disconnect the network; the worst
+case, \WorstStop, leaves a main component of \WorstStopLeft{} stops. Closures that do not
+disconnect the network still cost time. Closing the busiest hub, \TopHub{} (degree \TopHubDeg),
+lengthens the shortest path for \HubPairsAffected\% of the remaining pairs, by \HubAvgDetour\% on
+average and by up to \HubMaxDetour\% for the worst-affected pair.
+
+%=====================================================================
+\section{Discussion}\label{sec:discussion}
+\emph{What the mathematics tells a commuter.} Even in a simplified model, the three
+notions of ``shortest'' lead to different trips, so a useful journey planner must show
+alternatives, not one answer. The transfer analysis explains why Dhaka's commuters can usually
+manage with local knowledge: almost every trip needs at most one change.
+
+\emph{What it tells a planner.} The core is redundant, but the periphery is a tree. Every
+northern trip depends on the Airport junction, and the southern highway on Jatrabari. Adding a
+single route that links Uttara to Mirpur or Gulshan without passing the Airport stop would remove
+the most severe cut vertex. In graph terms, adding an edge that closes a cycle through a bridge
+turns that bridge into a non-bridge.
+
+\emph{Testing a fix.} We tested this suggestion directly. Adding a single hypothetical
+\AugKm\,km link between House Building (Uttara) and Pallabi (Mirpur), and re-running the same
+analysis, reduces the number of cut vertices from \NCut{} to \AugNCut{} (\AugCutNames): Airport is
+no longer critical, and the worst single closure now strands only \AugWorstLost{} stops instead of
+\WorstStopLost. The new link also shortens House Building $\rightarrow$ Mirpur~10 from
+\AugBeforeKm\,km to \AugAfterKm\,km and lowers the network-wide average distance from \AvgKm\,km
+to \AugAvgKm\,km. This illustrates how the cut-vertex analysis can be used to rank candidate new
+routes by how much robustness they add.
+
+\emph{Limitations.} First, our dataset is a teaching model, not an official record: stop
+coordinates are approximate (within a few hundred metres), only major stops are included, and
+the \NRoutes{} corridors are simplified from commonly used services, so specific results (for
+example that \WorstStop{} is a cut vertex) describe the model and should be confirmed with
+complete data. Second, distances use a constant detour factor; real travel time depends on
+traffic, which in Dhaka varies greatly by time of day. Third, the graph is undirected, whereas
+some roads and flyovers are one-way. Fourth, we ignore fares, frequencies and waiting times.
+
+\emph{Future work.} Natural extensions are: travel-time weights from GPS traces; directed edges;
+a complete stop list from field surveys or OpenStreetMap; integrating the MRT line as a second
+layer; and $k$-shortest-path or multi-objective (km, transfers) planning that returns the Pareto
+set of trips.
+
+%=====================================================================
+\section{Conclusion}\label{sec:conclusion}
+We turned Dhaka's informal bus system into a precise mathematical object and used it to answer
+practical questions. The modelled network of \NStops{} stops and \NEdges{} segments is connected,
+yet it has \NCut{} cut vertices and \NBridges{} bridges, concentrated at the city's edges. Every
+pair of stops is reachable with at most \MaxTransfers{} transfers. A minimum spanning tree of
+\MSTKm\,km keeps all stops connected, while \Cyclomatic{} redundant segments provide the
+alternatives that keep the core robust. Each algorithm---from Warshall's closure to Kruskal's
+MST---was implemented from first principles, justified with the theory of \CourseCode, and
+validated automatically. The same pipeline can be re-run on a richer dataset as soon as one
+becomes available.
+
+\section*{Acknowledgment}
+We thank our course instructor for the project idea and guidance. In line with the course policy,
+we disclose that an AI assistant (Claude by Anthropic \cite{claude}) was used to help scaffold code
+and draft parts of the text; all content was reviewed by the group.
+
+\begin{thebibliography}{99}
+\footnotesize
+\bibitem{rosen} K. H. Rosen, \emph{Discrete Mathematics and Its Applications}, 8th ed. New York, NY, USA: McGraw-Hill, 2019.
+\bibitem{clrs} T. H. Cormen, C. E. Leiserson, R. L. Rivest, and C. Stein, \emph{Introduction to Algorithms}, 4th ed. Cambridge, MA, USA: MIT Press, 2022.
+\bibitem{euler} L. Euler, ``Solutio problematis ad geometriam situs pertinentis,'' \emph{Commentarii Academiae Scientiarum Petropolitanae}, vol.~8, pp.~128--140, 1741.
+\bibitem{dijkstra} E. W. Dijkstra, ``A note on two problems in connexion with graphs,'' \emph{Numerische Mathematik}, vol.~1, pp.~269--271, 1959.
+\bibitem{kruskal} J. B. Kruskal, ``On the shortest spanning subtree of a graph and the traveling salesman problem,'' \emph{Proc. Amer. Math. Soc.}, vol.~7, no.~1, pp.~48--50, 1956.
+\bibitem{prim} R. C. Prim, ``Shortest connection networks and some generalizations,'' \emph{Bell Syst. Tech. J.}, vol.~36, no.~6, pp.~1389--1401, 1957.
+\bibitem{tarjan} R. E. Tarjan, ``Depth-first search and linear graph algorithms,'' \emph{SIAM J. Comput.}, vol.~1, no.~2, pp.~146--160, 1972.
+\bibitem{hopcroft} J. Hopcroft and R. Tarjan, ``Algorithm 447: Efficient algorithms for graph manipulation,'' \emph{Commun. ACM}, vol.~16, no.~6, pp.~372--378, 1973.
+\bibitem{warshall} S. Warshall, ``A theorem on Boolean matrices,'' \emph{J. ACM}, vol.~9, no.~1, pp.~11--12, 1962.
+\bibitem{floyd} R. W. Floyd, ``Algorithm 97: Shortest path,'' \emph{Commun. ACM}, vol.~5, no.~6, p.~345, 1962.
+\bibitem{sienkiewicz} J. Sienkiewicz and J. A. Ho\l{}yst, ``Statistical analysis of 22 public transport networks in Poland,'' \emph{Phys. Rev. E}, vol.~72, no.~4, p.~046127, 2005.
+\bibitem{vonferber} C. von Ferber, T. Holovatch, Yu. Holovatch, and V. Palchykov, ``Public transport networks: empirical analysis and modeling,'' \emph{Eur. Phys. J. B}, vol.~68, pp.~261--275, 2009.
+\bibitem{derrible} S. Derrible and C. Kennedy, ``Applications of graph theory and network science to transit network design,'' \emph{Transport Reviews}, vol.~31, no.~4, pp.~495--519, 2011.
+\bibitem{networkx} A. A. Hagberg, D. A. Schult, and P. J. Swart, ``Exploring network structure, dynamics, and function using NetworkX,'' in \emph{Proc. 7th Python in Science Conf. (SciPy)}, 2008, pp.~11--15.
+\bibitem{matplotlib} J. D. Hunter, ``Matplotlib: A 2D graphics environment,'' \emph{Comput. Sci. Eng.}, vol.~9, no.~3, pp.~90--95, 2007.
+\bibitem{claude} Anthropic, ``Claude (Opus 5.5),'' AI assistant, 2026. [Online]. Available: \url{https://claude.ai}
+\end{thebibliography}
+
+\end{document}
