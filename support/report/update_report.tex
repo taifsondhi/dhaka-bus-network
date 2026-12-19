@@ -60,8 +60,9 @@ The handshake lemma $\sum_v \deg(v)=2|E|$ holds ($\DegSum=2\cdot\NEdges$), which
 automatic data-integrity check.
 
 \section{Work Completed So Far}
-All algorithms are written in Python on an adjacency-list representation without any graph
-library; NetworkX \cite{networkx} is used only in unit tests to cross-check results.
+All algorithms are written from scratch in C \cite{kr} (adjacency matrix plus sorted neighbour lists, no
+external libraries), and every fast algorithm is checked by a built-in test against brute force or
+a second algorithm.
 \begin{itemize}
   \item \textbf{Connectivity:} BFS/DFS components; reachability as the transitive closure $R^{*}$
         of the adjacency relation via Warshall's algorithm \cite{warshall}; cut vertices and
@@ -70,7 +71,7 @@ library; NetworkX \cite{networkx} is used only in unit tests to cross-check resu
         fewest-transfers search on a \emph{stop}$\times$\emph{route} state graph.
   \item \textbf{Spanning tree:} Kruskal with union--find \cite{kruskal} and Prim \cite{prim};
         both are verified to give $|V|-1$ acyclic edges of equal total weight.
-  \item \textbf{Software:} menu-driven \texttt{main.py}, figures, and 11 passing unit tests.
+  \item \textbf{Software:} \texttt{./busnet} with an interactive menu, \texttt{--trace} step-by-step mode, Graphviz export, and \TestsTotal{} built-in tests (\TestsPassed{} passing).
 \end{itemize}
 
 \begin{figure}[!t]
@@ -98,7 +99,7 @@ contains \Cyclomatic{} redundant (cycle-forming) segments that provide alternati
 \end{figure}
 
 Table~\ref{tab:od} shows that the three criteria genuinely disagree: for Gabtoli $\rightarrow$
-Motijheel the fewest-stop path is 2.3\,km longer than the shortest one, and the shortest path
+Motijheel the fewest-stop path is \GabMotExtra\,km longer than the shortest one, and the shortest path
 often needs more bus changes than a slightly longer direct ride. This trade-off is what a real
 journey planner must expose to the commuter, and it is a key theme for the final report.
 
@@ -118,7 +119,7 @@ journey planner must expose to the commuter, and it is a key theme for the final
 \bibitem{prim} R. C. Prim, ``Shortest connection networks and some generalizations,'' \emph{Bell Syst. Tech. J.}, vol.~36, no.~6, pp.~1389--1401, 1957.
 \bibitem{tarjan} R. E. Tarjan, ``Depth-first search and linear graph algorithms,'' \emph{SIAM J. Comput.}, vol.~1, no.~2, pp.~146--160, 1972.
 \bibitem{warshall} S. Warshall, ``A theorem on Boolean matrices,'' \emph{J. ACM}, vol.~9, no.~1, pp.~11--12, 1962.
-\bibitem{networkx} A. A. Hagberg, D. A. Schult, and P. J. Swart, ``Exploring network structure, dynamics, and function using NetworkX,'' in \emph{Proc. 7th Python in Science Conf.}, 2008, pp.~11--15.
+\bibitem{kr} B. W. Kernighan and D. M. Ritchie, \emph{The C Programming Language}, 2nd ed. Englewood Cliffs, NJ, USA: Prentice Hall, 1988.
 \bibitem{claude} Anthropic, ``Claude (Opus 5.5),'' AI assistant used for code scaffolding and drafting assistance, 2026. [Online]. Available: \url{https://claude.ai}
 \end{thebibliography}
 

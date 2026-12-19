@@ -1,10 +1,10 @@
 """Render the one-minute demo video (others/demo_video.mp4).
 
-The video shows the program being run from the user's point of view: each
-command is typed into a terminal and its REAL output (captured by running
-main.py) appears, interleaved with the figures the program generates.
+The video shows the C program being built and run from the user's point of
+view: each command is typed into a terminal and its REAL output (captured by
+running ./busnet) appears, interleaved with the figures the program exports.
 
-    python support/make_video.py
+    python support/docs/make_video.py
 
 Requires ffmpeg on PATH. Temporary frames go to /tmp, never into the repo.
 """
@@ -18,9 +18,14 @@ import textwrap
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import results  # noqa: E402
+
+ROOT = results.ROOT
 OUT = os.path.join(ROOT, "others", "demo_video.mp4")
-FIG = os.path.join(ROOT, "others", "figures")
+FIG = results.FIG_DIR
+BUILD_CMD = "gcc -std=c99 -Wall -Wextra -O2 -o busnet main.c support/*.c -lm"
+FRAME = 1.0 / 15          # two video frames at 30 fps, so durations never get rounded up
 
 W, H = 1920, 1080
 CAPTION_H = 64
@@ -41,13 +46,14 @@ PROMPT = "~/dhaka-bus-network $ "
 CAPTION = u"CSE 173 · Group 10 · Dhaka Bus Network demo"
 
 STEPS = [
-    ("cmd", ["summary"], 6.0),
-    ("cmd", ["path", "Mirpur 10", "Bashundhara", "--plot"], 6.0),
-    ("fig", "path_MR10_BSD.png", 4.5),
+    ("build", None, 2.0),
+    ("cmd", ["--test"], 4.5),
+    ("cmd", ["path", "Mirpur 10", "Bashundhara"], 6.5),
+    ("fig", "path_MR10_BSD.png", 3.5),
     ("cmd", ["connectivity"], 7.0),
-    ("fig", "critical.png", 4.5),
-    ("cmd", ["mst", "--plot"], 5.5),
-    ("fig", "mst.png", 4.5),
+    ("fig", "critical.png", 3.5),
+    ("cmd", ["mst"], 6.0),
+    ("fig", "mst.png", 3.5),
     ("cmd", ["close", "Airport"], 5.0),
 ]
 
@@ -69,14 +75,24 @@ def shell_quote(a):
     return '"%s"' % a if " " in a else a
 
 
-def run(args):
-    out = subprocess.run([sys.executable, "main.py"] + args, cwd=ROOT, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, universal_newlines=True).stdout
+def wrap(out):
     lines = []
     for ln in out.rstrip("\n").split("\n"):
         wrapped = textwrap.wrap(ln, COLS, subsequent_indent="    ") or [""]
         lines.extend(wrapped)
     return lines
+
+
+def run(args):
+    return wrap(results.run(*args))
+
+
+def build():
+    """Really compile the program and show what gcc printed (nothing = no warnings)."""
+    srcs = ["main.c"] + sorted("support/" + f for f in os.listdir(os.path.join(ROOT, "support")) if f.endswith(".c"))
+    out = subprocess.run(["gcc", "-std=c99", "-Wall", "-Wextra", "-O2", "-o", "busnet"] + srcs + ["-lm"], cwd=ROOT,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
+    return wrap(out) if out.strip() else ["(compiled with no warnings)"]
 
 
 def caption(draw):
@@ -160,35 +176,38 @@ class Timeline(object):
 
 
 def main():
+    results.load()                       # compiles ./busnet
     if not os.path.exists(os.path.join(FIG, "critical.png")):
-        subprocess.check_call([sys.executable, "main.py", "figures"], cwd=ROOT)
+        results.figures()
     tmp = tempfile.mkdtemp(prefix="cse173_video_", dir="/tmp")
     try:
         tl = Timeline(tmp)
         tl.add(card("Dhaka Bus Network as a Graph", "Connectivity  ·  Shortest paths  ·  Minimum spanning tree",
-                    "CSE 173 Discrete Mathematics  —  Group 10"), 3.5)
-        history = []
+                    "CSE 173 Discrete Mathematics  —  Group 10  —  written in C"), 3.0)
         for kind, arg, hold in STEPS:
             if kind == "fig":
                 tl.add(figure_frame(os.path.join(FIG, arg)), hold)
                 continue
-            cmd = "python main.py " + " ".join(shell_quote(a) for a in arg)
+            if kind == "build":
+                cmd = BUILD_CMD
+            else:
+                cmd = "./busnet " + " ".join(shell_quote(a) for a in arg)
             history = []
-            # typing animation, ~2 characters per frame
-            for i in range(0, len(cmd) + 1, 2):
-                tl.add(terminal_frame(history + [("prompt", cmd[:i] + u"▌")]), 0.045)
+            # typing animation, 3 characters per step
+            for i in range(0, len(cmd) + 3, 3):
+                tl.add(terminal_frame(history + [("prompt", cmd[:i] + u"▌")]), FRAME)
             history.append(("prompt", cmd))
-            tl.add(terminal_frame(history), 0.35)
-            out = run(arg)
+            tl.add(terminal_frame(history), 5 * FRAME)
+            out = build() if kind == "build" else run(arg)
             # reveal output in a few chunks, like a real program printing
-            chunks = max(3, min(8, len(out) // 4))
+            chunks = max(1, min(6, len(out) // 4))
             step = max(1, -(-len(out) // chunks))
             for i in range(step, len(out) + step, step):
-                tl.add(terminal_frame(history + [("out", t) for t in out[:i]]), 0.12)
+                tl.add(terminal_frame(history + [("out", t) for t in out[:i]]), 2 * FRAME)
             history += [("out", t) for t in out]
             tl.add(terminal_frame(history + [("prompt", u"▌")]), hold)
-        tl.add(card("Code, data, report & slides on GitHub", "python main.py   — interactive menu",
-                    "python -m pytest support/   — tests against NetworkX"), 3.5)
+        tl.add(card("Code, data, report & slides on GitHub", "./busnet   — interactive menu      ./busnet --test   — self-tests",
+                    "github.com/taifsondhi/dhaka-bus-network"), 3.5)
         tl.render(OUT)
         print("wrote %s (%.1f s planned)" % (os.path.relpath(OUT, ROOT), tl.total))
     finally:

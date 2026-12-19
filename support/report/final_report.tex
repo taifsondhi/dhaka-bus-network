@@ -60,7 +60,7 @@ contributions are: (i) a clean, documented and reproducible dataset of stops and
 (ii) from-scratch implementations of the relevant algorithms from the \CourseCode{} syllabus and
 beyond, each accompanied by its correctness argument and complexity; (iii) a transfer-aware
 journey planner based on a layered state graph; (iv) a robustness analysis of the network; and
-(v) an automated validation of every algorithm against the NetworkX library \cite{networkx}.
+(v) a C implementation with a built-in test suite that checks every fast algorithm against a brute-force method or a second, independent algorithm.
 
 The rest of the report is organised as follows. Section~\ref{sec:related} reviews related work.
 Section~\ref{sec:prelim} fixes notation and recalls the theory we rely on.
@@ -209,8 +209,9 @@ are \LeafNames.
 
 %=====================================================================
 \section{Methods}\label{sec:methods}
-All algorithms operate on an adjacency list \texttt{adj[u] = \{v: w(u,v)\}}, which uses
-$O(n+m)$ memory; we write $n=|V|$, $m=|E|$. Table~\ref{tab:complexity} summarises their costs.
+We write $n=|V|$ and $m=|E|$. The program stores the graph twice: as an adjacency matrix
+\texttt{w[u][v]} ($0$ means no edge), which suits Warshall and Floyd--Warshall, and as sorted
+neighbour lists \texttt{nbr[u][\,]}, which let BFS and DFS run in $O(n+m)$. Table~\ref{tab:complexity} summarises their costs.
 
 \subsection{Connectivity}
 \emph{Traversal and components.} Breadth-first search (BFS) from $s$ visits every vertex
@@ -231,7 +232,7 @@ subtree of $u$ by one back edge. Then (i) the DFS root is a cut vertex iff it ha
 children; (ii) a non-root $u$ is a cut vertex iff it has a child $c$ with
 $\mathrm{low}(c)\ge\mathrm{disc}(u)$, i.e.\ no vertex below $c$ can climb above $u$ without
 passing through $u$; and (iii) a tree edge $(u,c)$ is a bridge iff $\mathrm{low}(c)>\mathrm{disc}(u)$.
-Algorithm~\ref{alg:tarjan} gives the recursive form; we implement the same DFS iteratively with an explicit stack to avoid Python's recursion limit.
+Algorithm~\ref{alg:tarjan} shows the recursive procedure; our C function \texttt{tarjan\_visit} follows it line by line.
 
 \begin{algorithm}[t]
 \caption{Cut vertices and bridges (Tarjan low-link DFS)}\label{alg:tarjan}
@@ -256,23 +257,24 @@ Algorithm~\ref{alg:tarjan} gives the recursive form; we implement the same DFS i
 
 
 \subsection{Shortest paths under three criteria}
-\emph{Minimum distance (Dijkstra).} Algorithm~\ref{alg:dijkstra} keeps tentative distances in a
-binary heap. Because all weights are non-negative, the vertex with the smallest tentative
-distance can never be improved later, so it is settled correctly \cite{dijkstra,clrs}. With a
-heap the running time is $O((n+m)\log n)$. Predecessor pointers reconstruct the path.
+\emph{Minimum distance (Dijkstra).} Algorithm~\ref{alg:dijkstra} keeps a tentative distance
+$d[v]$ for every stop and, in each round, settles the unsettled stop with the smallest $d$.
+Because all weights are non-negative, that stop can never be improved later, so it is settled
+correctly \cite{dijkstra,clrs}. We use the classic array version: finding the minimum is a linear
+scan, giving $O(n^2)$ time, which is simple and fast for a city-sized graph (a binary heap would
+give $O((n+m)\log n)$). Predecessor pointers $\pi$ reconstruct the path.
 
 \begin{algorithm}[t]
-\caption{Dijkstra's algorithm (lazy-deletion heap)}\label{alg:dijkstra}
+\caption{Dijkstra's algorithm (array version)}\label{alg:dijkstra}
 \footnotesize
 \begin{algorithmic}[1]
-\State $d[s]\gets 0$; $d[v]\gets\infty$ for $v\neq s$; $H\gets\{(0,s)\}$; $S\gets\emptyset$
-\While{$H\neq\emptyset$}
-  \State $(\delta,u)\gets$ \Call{ExtractMin}{$H$}
-  \If{$u\in S$} \textbf{continue} \EndIf
+\State $d[s]\gets 0$; $d[v]\gets\infty$ and $\pi[v]\gets\textsc{nil}$ for $v\neq s$; $S\gets\emptyset$
+\While{some $v\notin S$ has $d[v]<\infty$}
+  \State $u\gets$ the vertex $\notin S$ with the smallest $d[u]$ \Comment{linear scan}
   \State $S\gets S\cup\{u\}$
-  \ForAll{$v\in\mathrm{adj}(u)$}
-    \If{$\delta+w(u,v)<d[v]$}
-      \State $d[v]\gets\delta+w(u,v)$; $\pi[v]\gets u$; insert $(d[v],v)$ into $H$
+  \ForAll{$v\in\mathrm{adj}(u)$, $v\notin S$}
+    \If{$d[u]+w(u,v)<d[v]$}
+      \State $d[v]\gets d[u]+w(u,v)$; $\pi[v]\gets u$ \Comment{relax edge}
     \EndIf
   \EndFor
 \EndWhile
@@ -288,8 +290,8 @@ build an implicit layered \emph{state graph} whose states are pairs $(v,r)$ with
 route $r$. Riding to the next or previous stop of $r$ costs $(0,1)$ (no transfer, one stop);
 switching to another route $r'$ through $v$ costs $(1,0)$. Costs are compared
 lexicographically, so Dijkstra on this state graph minimises transfers first and stops second.
-The state graph has $\sum_r|r|$ states, which equals the total length of all route lists,
-so it remains small. This construction realises the P-space model of
+The state graph has $N\le\sum_r|r|$ states (one per stop on each route), so even the simple
+$O(N^2)$ array version of Dijkstra stays fast. This construction realises the P-space model of
 \cite{sienkiewicz,vonferber} without materialising its dense edge set.
 
 \emph{All pairs.} For network-wide statistics (eccentricity, radius, diameter, average distance)
@@ -317,8 +319,9 @@ maximum eccentricities, attained at the \emph{centre} and \emph{periphery}.
 \emph{Kruskal} \cite{kruskal} (Algorithm~\ref{alg:kruskal}) sorts the edges by weight and adds an edge whenever its endpoints are
 in different trees of the current forest. A disjoint-set (union--find) structure with path
 compression and union by rank makes each test almost constant time, so the total is
-$O(m\log m)$, dominated by sorting. \emph{Prim} \cite{prim} grows a single tree from a root,
-repeatedly adding the lightest edge that leaves the tree, in $O(m\log n)$ with a heap. Both are
+$O(m\log m)$, dominated by sorting (we use C's \texttt{qsort}). \emph{Prim} \cite{prim} grows a
+single tree from a root, repeatedly adding the lightest edge that leaves the tree; with an array
+of keys (the cheapest known edge from the tree to each stop) it runs in $O(n^2)$. Both are
 correct by the cut property: Kruskal's chosen edge is the lightest edge across the cut between its
 endpoint's tree and the rest, and Prim's is the lightest edge across the cut (tree, rest). We
 additionally verify each result against the definition of a spanning tree: exactly $n-1$ edges,
@@ -337,44 +340,53 @@ the cost of a closure even when the network stays connected.
   \scriptsize
   \begin{tabular}{@{}lll r@{}}
     \toprule
-    Task & Algorithm & Complexity & ms \\
+    Task & Algorithm & Complexity & $\mu$s \\
     \midrule
     Components & BFS & $O(n+m)$ & \TBFS \\
     Reachability & Warshall & $O(n^3)$ & \TWarshall \\
     Cut vertices, bridges & Tarjan DFS & $O(n+m)$ & \TTarjan \\
-    Single-source distance & Dijkstra & $O((n+m)\log n)$ & \TDijkstra \\
+    Single-source distance & Dijkstra & $O(n^2)$ & \TDijkstra \\
     All-pairs distance & Floyd--Warshall & $O(n^3)$ & \TFloyd \\
-    Fewest transfers & Dijkstra on states & $O(N\log N)$ & \TTransfer \\
+    Fewest transfers & Dijkstra on states & $O(N^2)$ & \TTransfer \\
     MST & Kruskal & $O(m\log m)$ & \TKruskal \\
-    MST & Prim & $O(m\log n)$ & \TPrim \\
+    MST & Prim & $O(n^2)$ & \TPrim \\
     \bottomrule
   \end{tabular}\\[2pt]
-  {\scriptsize $N=\sum_r |r|$ route-stop states. Times are means on an Apple-silicon laptop, Python 3.9.}
+  {\scriptsize $N$ = number of (stop, route) states. Mean times in microseconds, C compiled with \texttt{gcc -O2}, Apple-silicon laptop.}
 \end{table}
 
 %=====================================================================
 \section{Implementation}\label{sec:impl}
-The software is written in Python and organised exactly as required by the course: \texttt{main.py}
-is the entry point; \texttt{support/} holds the modules \texttt{graph.py} (data model and CSV
-loader), \texttt{connectivity.py}, \texttt{shortest\_path.py}, \texttt{spanning\_tree.py},
-\texttt{visualize.py} and the test-suite; \texttt{data/} holds the two CSV files; and
-\texttt{others/} holds the reports, presentations and demo video. The only third-party packages
-are Matplotlib \cite{matplotlib} for figures and NetworkX/pytest for testing; none of the analysed
-results depend on them.
+The program is written in C99 \cite{kr} and needs only a C compiler; it builds with
+\texttt{gcc -std=c99 -Wall -Wextra -O2 -o busnet main.c support/*.c -lm} and compiles without
+warnings. It is organised exactly as the course requires. \texttt{main.c} holds the menu and the
+commands. \texttt{support/} holds one module per topic, each with a header file:
+\texttt{graph.c} (data model, CSV loader, haversine weights, stop lookup), \texttt{connectivity.c},
+\texttt{shortest\_path.c}, \texttt{spanning\_tree.c}, \texttt{tests.c}, \texttt{ui.c} (colours and
+safe input) and \texttt{export.c} (Graphviz output). \texttt{data/} holds the two CSV files and
+\texttt{others/} the reports, slides and demo video. All arrays have fixed sizes (up to 128 stops
+and 64 routes), so the program needs no dynamic data structures beyond one graph object.
 
-\texttt{main.py} offers an interactive menu and non-interactive sub-commands
-(\texttt{summary}, \texttt{connectivity}, \texttt{path A B}, \texttt{mst}, \texttt{close S},
-\texttt{figures}, \texttt{demo}). Stops can be entered by code or by (partial) name, e.g.\
-\texttt{python main.py path "Mirpur 10" Bashundhara}, which prints the km-optimal, stop-optimal
-and transfer-optimal plans and can save a map of the route.
+Running \texttt{./busnet} with no arguments opens an interactive menu; every option is also a
+command, e.g.\ \texttt{./busnet path "Mirpur 10" Bashundhara}, which prints the km-optimal,
+stop-optimal and transfer-optimal plans. Stops can be typed by code or by any unambiguous part of
+the name. All input is read with \texttt{fgets} and validated, so wrong input never crashes the
+program. To help us study the algorithms, \texttt{--trace} prints Dijkstra settling one stop at a
+time and Kruskal accepting or rejecting each edge, and a built-in glossary defines every term.
+\texttt{./busnet dot} writes Graphviz files \cite{graphviz}; all map figures in this report were
+drawn from them.
 
-\emph{Validation.} The test-suite (11 tests) cross-checks our implementations against NetworkX
-\cite{networkx}: connectivity and component counts, cut vertices and bridges, Dijkstra distances
-for a grid of source--target pairs, BFS hop counts, MST weight for both Kruskal and Prim, and
-weighted radius and diameter. It also checks the handshake lemma, that Warshall's closure agrees
-with the components, that transfer plans consist of contiguous segments of real routes, and the
-behaviour on a small disconnected graph (a spanning forest is returned, unreachable targets give
-infinite distance). All tests pass.
+\emph{Validation.} \texttt{./busnet --test} runs \TestsTotal{} self-tests, and \TestsPassed{} of
+\TestsTotal{} pass. Each fast algorithm is checked against a slow but obviously correct method or
+against a second, independent algorithm: Tarjan's cut vertices and bridges against brute force
+(close every stop, delete every edge, re-count components); Dijkstra against Floyd--Warshall for
+all $n^2$ pairs; BFS hop counts against Floyd--Warshall with unit weights; Kruskal against Prim;
+and the MST \emph{cycle property} (no edge outside the tree is lighter than the heaviest tree edge
+on the path it would close), which proves the tree is minimum and not merely spanning. Further
+tests check the handshake lemma, that Warshall's closure agrees with the components, that Kruskal
+rejects exactly $|E|-|V|+1$ edges, that every transfer plan is an unbroken ride along real routes,
+a small example worked out by hand, and a disconnected graph (a spanning forest is returned and an
+unreachable target gives infinite distance).
 
 %=====================================================================
 \section{Results}\label{sec:results}
@@ -418,9 +430,9 @@ Table~\ref{tab:od} compares the three criteria on eight origin--destination pair
 commute, Mirpur~10 $\rightarrow$ Bashundhara (NSU), Dijkstra gives \MRKm\,km over \MRHops{} stops
 (\MRPath; Fig.~\ref{fig:path}). The transfer-optimal plan needs \MRTransfers{} change
 (\MRLegs). The criteria disagree in instructive ways. From Gabtoli to Motijheel the fewest-stop
-path saves two stops but is 2.3\,km longer than the shortest path, and from Pallabi to Signboard
-the fewest-stop path is more than 8\,km longer. Conversely, for Asad Gate $\rightarrow$
-Kamalapur a single direct bus (route R08) is both transfer-free and within 0.1\,km of optimal.
+path saves \GabMotSaved{} stops but is \GabMotExtra\,km longer than the shortest path, and from Pallabi to Signboard
+the fewest-stop path is about \PalSigExtra\,km longer. Conversely, for Asad Gate $\rightarrow$
+Kamalapur a single direct bus (route R08) is both transfer-free and within \AsgKmpGap\,km of optimal.
 
 \begin{table*}[t]
   \centering
@@ -597,8 +609,8 @@ and draft parts of the text; all content was reviewed by the group.
 \bibitem{sienkiewicz} J. Sienkiewicz and J. A. Ho\l{}yst, ``Statistical analysis of 22 public transport networks in Poland,'' \emph{Phys. Rev. E}, vol.~72, no.~4, p.~046127, 2005.
 \bibitem{vonferber} C. von Ferber, T. Holovatch, Yu. Holovatch, and V. Palchykov, ``Public transport networks: empirical analysis and modeling,'' \emph{Eur. Phys. J. B}, vol.~68, pp.~261--275, 2009.
 \bibitem{derrible} S. Derrible and C. Kennedy, ``Applications of graph theory and network science to transit network design,'' \emph{Transport Reviews}, vol.~31, no.~4, pp.~495--519, 2011.
-\bibitem{networkx} A. A. Hagberg, D. A. Schult, and P. J. Swart, ``Exploring network structure, dynamics, and function using NetworkX,'' in \emph{Proc. 7th Python in Science Conf. (SciPy)}, 2008, pp.~11--15.
-\bibitem{matplotlib} J. D. Hunter, ``Matplotlib: A 2D graphics environment,'' \emph{Comput. Sci. Eng.}, vol.~9, no.~3, pp.~90--95, 2007.
+\bibitem{graphviz} J. Ellson, E. Gansner, L. Koutsofios, S. C. North, and G. Woodhull, ``Graphviz---open source graph drawing tools,'' in \emph{Graph Drawing (GD 2001)}, LNCS vol.~2265. Berlin: Springer, 2002, pp.~483--484.
+\bibitem{kr} B. W. Kernighan and D. M. Ritchie, \emph{The C Programming Language}, 2nd ed. Englewood Cliffs, NJ, USA: Prentice Hall, 1988.
 \bibitem{claude} Anthropic, ``Claude (Opus 5.5),'' AI assistant, 2026. [Online]. Available: \url{https://claude.ai}
 \end{thebibliography}
 

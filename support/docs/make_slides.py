@@ -1,20 +1,18 @@
 """Generate the update and final presentation decks (PPTX).
 
-All numbers are computed live from the project code and data, and the footer
-(group number + all member names) comes from support/group_info.json, so the
-decks can be regenerated at any time:
+Every number on the slides comes from the C program (./busnet results, read
+through support/docs/results.py). The footer (group number + member names)
+comes from support/group_info.json, so the decks can be rebuilt at any time:
 
-    python support/make_slides.py
+    python support/docs/make_slides.py
 """
 
 import json
 import os
-import re
-import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 from pptx import Presentation  # noqa: E402
 from pptx.dml.color import RGBColor  # noqa: E402
@@ -23,71 +21,46 @@ from pptx.enum.text import PP_ALIGN, MSO_ANCHOR  # noqa: E402
 from pptx.util import Inches, Pt, Emu  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from support.connectivity import (articulation_points_and_bridges, connected_components,  # noqa: E402
-                                  cut_vertex_report, removal_impact, warshall_closure)
-from support.graph import load_graph  # noqa: E402
-from support.shortest_path import (bfs_fewest_stops, eccentricity_stats, fewest_transfers,  # noqa: E402
-                                   path_length_km, shortest_path)
-from support.spanning_tree import is_spanning_tree, kruskal, prim  # noqa: E402
+import results  # noqa: E402
 
+ROOT = results.ROOT
 OUT_DIR = os.path.join(ROOT, "others")
-FIG_DIR = os.path.join(OUT_DIR, "figures")
+FIG_DIR = results.FIG_DIR
 
 ACCENT = RGBColor(0x0B, 0x5C, 0xAD)
 DARK = RGBColor(0x1F, 0x1F, 0x1F)
 GREY = RGBColor(0x6B, 0x6B, 0x6B)
 LIGHT = RGBColor(0xEE, 0xF3, 0xFA)
 FONT = "Calibri"
+MONO = "Consolas"
 
 SLIDE_W, SLIDE_H = Inches(13.333), Inches(7.5)
 
 
 # ----------------------------------------------------------------- facts
 def compute_facts():
+    """Collect what the slides need from the C program's results."""
+    r = results.load()
     if not os.path.exists(os.path.join(FIG_DIR, "critical.png")):
-        subprocess.check_call([sys.executable, os.path.join(ROOT, "main.py"), "figures"], cwd=ROOT)
-    g = load_graph()
-    f = {"g": g}
-    f["n"], f["m"], f["r"] = g.order(), g.size(), len(g.routes)
-    f["km"] = g.total_length_km()
-    seq = g.degree_sequence()
-    f["deg_sum"] = sum(seq)
-    f["odd"] = sum(1 for v in g.vertices if g.degree(v) % 2)
-    f["hubs"] = sorted(g.vertices, key=lambda v: (-g.degree(v), v))[:4]
-    f["leaves"] = [v for v in g.vertices if g.degree(v) == 1]
-    f["comps"] = connected_components(g)
-    order, clo = warshall_closure(g)
-    f["closure_pairs"] = sum(sum(r) for r in clo)
-    f["closure_total"] = len(order) ** 2
-    f["cuts"], f["bridges"] = articulation_points_and_bridges(g)
-    f["cut_report"] = cut_vertex_report(g)
-    f["ecc"] = eccentricity_stats(g)
-    src, dst = "MR10", "BSD"
-    f["src"], f["dst"] = src, dst
-    f["dpath"], f["dkm"] = shortest_path(g, src, dst)
-    f["bpath"], f["bhops"] = bfs_fewest_stops(g, src, dst)
-    f["bkm"] = path_length_km(g, f["bpath"])
-    f["legs"], f["transfers"] = fewest_transfers(g, src, dst)
-    f["k_edges"], f["k_total"] = kruskal(g)
-    f["p_edges"], f["p_total"] = prim(g)
-    f["k_valid"] = is_spanning_tree(g, f["k_edges"])
-    f["p_valid"] = is_spanning_tree(g, f["p_edges"])
-    f["mst_pct"] = 100.0 * f["k_total"] / f["km"]
-    f["cyclomatic"] = f["m"] - f["n"] + len(f["comps"])
-    f["close"] = {s: removal_impact(g, s) for s in ("APT", "JTB")}
-    f["tests"] = count_tests()
+        results.figures(r)
+    f = {"r_": r}
+    f["n"], f["m"], f["r"] = r.i("n"), r.i("m"), r.i("routes")
+    f["km"] = r.f("total_km")
+    f["deg_sum"] = r.i("degsum")
+    f["hubs"] = r.hubs()[:4]
+    f["leaves"] = r.ids("leaves")
+    f["ncomp"] = r.i("ncomp")
+    f["closure_pairs"], f["closure_total"] = r.i("reach"), r.i("allpairs")
+    f["cuts"], f["bridges"] = r.cuts, r.bridges
+    f["diameter"], f["periphery"] = r.f("diameter"), r.ids("periphery")
+    f["dkm"], f["dpath"] = r.paths["dijkstra"]
+    f["bhops"], f["bkm"], f["bpath"] = r.paths["bfs"]
+    f["legs"], f["transfers"] = r.legs, r.i("example_transfers")
+    f["k_total"], f["p_total"], f["k_edges"] = r.f("mst_km"), r.f("prim_km"), r.i("mst_edges")
+    f["mst_pct"], f["cyclomatic"] = r.f("mst_pct"), r.i("cyclomatic")
+    f["close"] = {s: r.close[s] for s in ("APT", "JTB")}
+    f["tests"] = (r.i("tests_passed"), r.i("tests_total"))
     return f
-
-
-def count_tests():
-    try:
-        out = subprocess.run([sys.executable, "-m", "pytest", "support/", "-q"], cwd=ROOT,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True).stdout
-        m = re.search(r"(\d+) passed", out)
-        failed = re.search(r"(\d+) failed", out)
-        return int(m.group(1)) if m else 0, int(failed.group(1)) if failed else 0
-    except Exception:
-        return 0, 0
 
 
 # ----------------------------------------------------------------- helpers
@@ -235,32 +208,32 @@ class Deck(object):
         return path
 
 
-def stop_names(g, ids):
-    return ", ".join(g.name(x).split(" (")[0] for x in ids)
+def stop_names(r, ids):
+    return ", ".join(r.short(x) for x in ids)
 
 
-def chain(g, path):
-    return u" → ".join(g.name(x).split(" (")[0] for x in path)
+def chain(r, path):
+    return u" → ".join(r.short(x) for x in path)
 
 
 # ----------------------------------------------------------------- shared slides
 def slide_model(d, f, title="From roads to a graph"):
-    g = f["g"]
     s = d.new(title)
     d.bullets(s, [
         "**Vertex:  a bus stop (V)",
-        "**Edge:  {u, v} if any route runs u → v consecutively (E)",
+        "**Edge:  {u, v} if a route goes from u straight to v (E)",
         "**Weight:  road distance ≈ 1.3 × haversine(u, v) km",
         "**Type:  simple, undirected, weighted graph G = (V, E, w)",
+        "**Stored as:  adjacency matrix + sorted neighbour lists (C arrays)",
         "**Check:  Σ deg(v) = %d = 2|E|  (handshake lemma)" % f["deg_sum"],
-    ], Inches(0.6), Inches(1.45), Inches(6.4), Inches(5.2), size=22, gap=14)
-    d.image(s, os.path.join(FIG_DIR, "network.png"), Inches(7.1), Inches(1.2), Inches(5.8), Inches(5.6))
+    ], Inches(0.6), Inches(1.45), Inches(7.6), Inches(5.2), size=22, gap=14)
+    d.image(s, os.path.join(FIG_DIR, "network.png"), Inches(8.4), Inches(1.15), Inches(4.5), Inches(5.65))
     return s
 
 
 def slide_data(d, f):
-    g = f["g"]
-    s = d.new("Dataset: 18 corridors across Dhaka" if f["r"] == 18 else "Dataset")
+    r = f["r_"]
+    s = d.new("Dataset: %d corridors across Dhaka" % f["r"])
     d.stat(s, str(f["n"]), "stops (|V|)", Inches(0.6), Inches(1.5))
     d.stat(s, str(f["m"]), "segments (|E|)", Inches(3.4), Inches(1.5))
     d.stat(s, str(f["r"]), "bus routes", Inches(6.2), Inches(1.5))
@@ -268,33 +241,32 @@ def slide_data(d, f):
     d.bullets(s, [
         "data/stops.csv: id, name, latitude, longitude, area",
         "data/routes.csv: ordered stop list per route (e.g. R01 Abdullahpur → Sadarghat)",
-        "Biggest hubs: " + ", ".join("%s (%d)" % (g.name(h).split(" (")[0], g.degree(h)) for h in f["hubs"]),
-        "Terminals (degree 1): " + stop_names(g, f["leaves"]),
+        "Biggest hubs: " + ", ".join("%s (%d)" % (r.short(h), deg) for h, deg in f["hubs"]),
+        "Terminals (degree 1): " + stop_names(r, f["leaves"]),
     ], Inches(0.6), Inches(3.35), Inches(8.2), Inches(3.4), size=20, gap=10)
     d.image(s, os.path.join(FIG_DIR, "degree_hist.png"), Inches(8.9), Inches(3.3), Inches(4.0), Inches(3.4))
     return s
 
 
 def slide_path(d, f, title="Shortest paths: Mirpur 10 → NSU"):
-    g = f["g"]
+    r = f["r_"]
     s = d.new(title)
-    legs = "; ".join("%s %s→%s" % (rid, g.name(st[0]).split(" (")[0], g.name(st[-1]).split(" (")[0])
-                     for rid, st in f["legs"])
+    legs = "; ".join("%s %s→%s" % (rid, r.short(st[0]), r.short(st[-1])) for rid, st in f["legs"])
     d.bullets(s, [
         "**Dijkstra (min km):  %.2f km, %d stops" % (f["dkm"], len(f["dpath"]) - 1),
-        (chain(g, f["dpath"]), 1),
+        (chain(r, f["dpath"]), 1),
         "**BFS (min stops):  %d stops, %.2f km" % (f["bhops"], f["bkm"]),
         "**Min bus changes:  %d transfer(s)" % f["transfers"],
         (legs, 1),
-        "Transfers use a state graph: (stop, route) nodes, cost = (changes, stops)",
-    ], Inches(0.6), Inches(1.4), Inches(7.0), Inches(5.3), size=21, gap=10)
-    d.image(s, os.path.join(FIG_DIR, "path_MR10_BSD.png"), Inches(7.7), Inches(1.15), Inches(5.2), Inches(5.65))
+        "Transfers: Dijkstra on (stop, route) states, cost = (changes, stops)",
+        "./busnet path \"Mirpur 10\" Bashundhara --trace  shows every step",
+    ], Inches(0.6), Inches(1.4), Inches(7.9), Inches(5.3), size=21, gap=10)
+    d.image(s, os.path.join(FIG_DIR, "path_MR10_BSD.png"), Inches(8.6), Inches(1.15), Inches(4.3), Inches(5.65))
     return s
 
 
 # ----------------------------------------------------------------- decks
 def build_update(info, f):
-    g = f["g"]
     d = Deck(info, "update")
     d.title_slide(info["project_title"], "Project update  —  12th class")
 
@@ -302,46 +274,47 @@ def build_update(info, f):
     d.bullets(s, [
         "Dozens of private bus routes, no official network map",
         "Riders ask: Can I get there? Which way is shortest? How many bus changes?",
-        "Our question: model the routes as a graph and answer with discrete mathematics",
+        "Our approach: write the routes down as a graph and answer with discrete maths",
         "**Deliverables:  connectivity, shortest paths, minimum spanning tree",
     ], Inches(0.6), Inches(1.6), Inches(12), Inches(5), size=28, gap=24)
 
     slide_model(d, f)
     slide_data(d, f)
 
-    s = d.new("Implemented so far (from scratch, Python)")
+    s = d.new("Implemented so far (from scratch, in C)")
     d.bullets(s, [
         "**Connectivity:  BFS/DFS → %d component; Warshall closure %d/%d pairs reachable"
-        % (len(f["comps"]), f["closure_pairs"], f["closure_total"]),
+        % (f["ncomp"], f["closure_pairs"], f["closure_total"]),
         "**Critical stops:  Tarjan low-link → %d cut vertices, %d bridges" % (len(f["cuts"]), len(f["bridges"])),
         "**Shortest path:  Dijkstra Mirpur 10 → Bashundhara = %.2f km" % f["dkm"],
-        "**Spanning tree:  Kruskal = %.2f km (%d edges)" % (f["k_total"], len(f["k_edges"])),
-        "**Tests:  %d pytest checks against NetworkX, all passing" % f["tests"][0],
-    ], Inches(0.6), Inches(1.45), Inches(7.3), Inches(5.3), size=21, gap=14)
-    d.image(s, os.path.join(FIG_DIR, "critical.png"), Inches(8.0), Inches(1.15), Inches(4.9), Inches(5.65))
+        "**Spanning tree:  Kruskal = %.2f km (%d edges)" % (f["k_total"], f["k_edges"]),
+        "**Tests:  ./busnet --test → %d of %d built-in checks pass" % f["tests"],
+    ], Inches(0.6), Inches(1.45), Inches(7.9), Inches(5.3), size=21, gap=14)
+    d.image(s, os.path.join(FIG_DIR, "critical.png"), Inches(8.6), Inches(1.15), Inches(4.3), Inches(5.65))
 
     s = d.new("Next: until the final presentation")
     d.bullets(s, [
         "Fewest-transfer routing over a (stop, route) state graph",
         "Prim vs Kruskal comparison; MST as the city's minimum backbone",
         "Robustness: which closures split the network, and how badly",
-        "Expand dataset: more routes and stops, verified coordinates",
-        "Interactive menu + figures; final 8-page IEEE report and demo video",
+        "Check stop coordinates and route lists against maps",
+        "Step-by-step trace mode, glossary, Graphviz export; final report and demo video",
     ], Inches(0.6), Inches(1.6), Inches(12), Inches(5), size=26, gap=20)
 
     s = d.new("GitHub repository")
     d.bullets(s, [
-        "**main.py:  menu + commands (summary, connectivity, path, mst, close)",
-        "**support/:  graph.py, connectivity.py, shortest_path.py, spanning_tree.py, visualize.py, tests",
+        "**main.c:  menu + commands (summary, connectivity, path, mst, close, --demo, --test)",
+        "**support/:  graph, connectivity, shortest_path, spanning_tree, tests, ui, export (.c/.h)",
         "**data/:  stops.csv, routes.csv",
         "**others/:  presentations, reports, demo video, figures",
-        "**README.md, requirements.txt:  how to run",
+        "**README.md, requirements.txt:  how to build and run",
+        ("gcc -std=c99 -Wall -Wextra -O2 -o busnet main.c support/*.c -lm", 1),
     ], Inches(0.6), Inches(1.6), Inches(12), Inches(5), size=24, gap=18)
     return d.save(os.path.join(OUT_DIR, "update_presentation.pptx"))
 
 
 def build_final(info, f):
-    g = f["g"]
+    r = f["r_"]
     d = Deck(info, "final")
     d.title_slide(info["project_title"], "Final presentation")
 
@@ -356,56 +329,55 @@ def build_final(info, f):
     slide_model(d, f)
     slide_data(d, f)
 
-    s = d.new("Connectivity: one network, five weak points")
-    cr = f["cut_report"]
-    rows = ["%s: cuts off %d stop(s)" % (g.name(c).split(" (")[0], stranded) for c, _, stranded, _ in cr]
+    s = d.new("Connectivity: one network, %d weak points" % len(f["cuts"]))
+    rows = ["%s: cuts off %d stop(s)" % (r.short(c), lost) for c, lost, _ in f["cuts"]]
     d.bullets(s, [
-        "**BFS/DFS:  %d connected component(s)" % len(f["comps"]),
+        "**BFS/DFS:  %d connected component(s)" % f["ncomp"],
         "**Warshall R*:  %d / %d ordered pairs reachable" % (f["closure_pairs"], f["closure_total"]),
         "**Tarjan:  %d cut vertices, %d bridges (low-link DFS, O(V+E))" % (len(f["cuts"]), len(f["bridges"])),
-    ] + [(r, 1) for r in rows] + [
-        "**Diameter:  %.1f km (%s)" % (f["ecc"]["diameter"], stop_names(g, f["ecc"]["periphery"])),
-    ], Inches(0.6), Inches(1.4), Inches(7.2), Inches(5.4), size=21, gap=8)
-    d.image(s, os.path.join(FIG_DIR, "critical.png"), Inches(7.9), Inches(1.15), Inches(5.0), Inches(5.65))
+    ] + [(x, 1) for x in rows] + [
+        "**Diameter:  %.1f km (%s)" % (f["diameter"], stop_names(r, f["periphery"])),
+    ], Inches(0.6), Inches(1.4), Inches(7.9), Inches(5.4), size=21, gap=8)
+    d.image(s, os.path.join(FIG_DIR, "critical.png"), Inches(8.6), Inches(1.15), Inches(4.3), Inches(5.65))
 
     slide_path(d, f)
 
     s = d.new("Minimum spanning tree: the city's backbone")
     d.bullets(s, [
         "**Kruskal:  sort edges + union-find → %.2f km" % f["k_total"],
-        "**Prim:  grow from one stop with a heap → %.2f km" % f["p_total"],
-        "Both valid trees: %d edges = |V| − 1, no cycle" % len(f["k_edges"]),
+        "**Prim:  grow from one stop, O(n²) array version → %.2f km" % f["p_total"],
+        "Both valid trees: %d edges = |V| − 1, no cycle" % f["k_edges"],
         "**Cut property:  lightest edge across any cut is in an MST",
         "Keeps %.1f%% of road length; %d segments are redundant (cyclomatic number |E| − |V| + 1)"
         % (f["mst_pct"], f["cyclomatic"]),
-    ], Inches(0.6), Inches(1.4), Inches(7.2), Inches(5.4), size=21, gap=12)
-    d.image(s, os.path.join(FIG_DIR, "mst.png"), Inches(7.9), Inches(1.15), Inches(5.0), Inches(5.65))
+        "./busnet mst --trace  prints every accept / reject",
+    ], Inches(0.6), Inches(1.4), Inches(7.9), Inches(5.4), size=21, gap=12)
+    d.image(s, os.path.join(FIG_DIR, "mst.png"), Inches(8.6), Inches(1.15), Inches(4.3), Inches(5.65))
 
     s = d.new("What if a stop closes?  (vertex deletion G − v)")
     y = Inches(1.5)
     for sid in ("APT", "JTB"):
-        comps = f["close"][sid]
-        cut_off = [x for c in comps[1:] for x in c]
-        d.text(s, "Close %s" % g.name(sid), Inches(0.6), y, Inches(12), Inches(0.6), size=26, bold=True,
+        pieces, cut_off = f["close"][sid]
+        d.text(s, "Close %s" % r.name(sid), Inches(0.6), y, Inches(12), Inches(0.6), size=26, bold=True,
                colour=ACCENT)
         d.text(s, "→ %d pieces: main network of %d stops; cut off: %s"
-               % (len(comps), len(comps[0]), stop_names(g, cut_off)),
+               % (pieces, f["n"] - 1 - len(cut_off), stop_names(r, cut_off)),
                Inches(0.9), y + Inches(0.6), Inches(11.8), Inches(1.0), size=22)
         y += Inches(1.85)
-    d.text(s, "Lesson: northern Uttara/Tongi and the Signboard corridor hang on single stops — "
-              "one extra link removes the risk.", Inches(0.6), y, Inches(12), Inches(1.0), size=22, colour=GREY)
+    d.text(s, "Lesson: northern Uttara/Tongi and the Signboard corridor hang on single stops. "
+              "One extra link removes the risk.", Inches(0.6), y, Inches(12), Inches(1.0), size=22, colour=GREY)
 
-    s = d.new("Validation")
-    passed, failed = f["tests"]
+    s = d.new("Validation: ./busnet --test")
+    passed, total = f["tests"]
     d.bullets(s, [
-        "**%d pytest tests, %d failing:  our code vs NetworkX reference" % (passed, failed),
-        ("connectivity, Warshall closure, cut vertices and bridges", 1),
-        ("Dijkstra distances, BFS hop counts, diameter and radius", 1),
-        ("Kruskal and Prim MST weight + spanning-tree definition check", 1),
-        ("transfer routes: legs are contiguous on real routes", 1),
-        ("a disconnected toy graph (forest, no path, cut vertex)", 1),
+        "**%d of %d built-in tests pass:  each fast algorithm vs a slow or second method" % (passed, total),
+        ("Tarjan vs brute force: close every stop, delete every edge", 1),
+        ("Dijkstra vs Floyd–Warshall on all pairs; BFS vs unweighted Floyd–Warshall", 1),
+        ("Kruskal = Prim, plus the MST cycle property", 1),
+        ("Kruskal rejects exactly |E| − |V| + 1 = %d edges" % f["cyclomatic"], 1),
+        ("transfer plans follow real routes; hand-worked example; disconnected graph", 1),
         "Kruskal and Prim agree: %.2f km = %.2f km" % (f["k_total"], f["p_total"]),
-    ], Inches(0.6), Inches(1.5), Inches(12), Inches(5.2), size=26, gap=14)
+    ], Inches(0.6), Inches(1.5), Inches(12), Inches(5.2), size=25, gap=14)
 
     s = d.new("Limitations & future work")
     d.bullets(s, [
@@ -417,25 +389,27 @@ def build_final(info, f):
 
     s = d.new("Code walkthrough on GitHub")
     d.bullets(s, [
-        "**README.md:  goal, how to run, results",
-        "**main.py:  menu + commands: summary, connectivity, path, mst, close, figures, demo",
-        "**support/graph.py:  stops, routes, adjacency list, haversine weights",
-        "**support/connectivity.py:  BFS, DFS, Warshall, Tarjan, closures",
-        "**support/shortest_path.py:  Dijkstra, BFS, transfers, Floyd–Warshall",
-        "**support/spanning_tree.py:  union-find, Kruskal, Prim",
-        "**support/visualize.py, test_algorithms.py:  figures and tests",
-        "**data/, others/:  datasets, slides, reports, video  +  commit history",
-    ], Inches(0.6), Inches(1.4), Inches(12.2), Inches(5.4), size=22, gap=9)
+        "**README.md:  goal, how to build and run, results",
+        "**main.c:  menu, commands, --demo, --test, --trace, glossary",
+        "**support/graph.c/h:  stops, routes, adjacency matrix, CSV loading, haversine",
+        "**support/connectivity.c/h:  BFS, DFS, Warshall, Tarjan, closing a stop",
+        "**support/shortest_path.c/h:  Dijkstra, BFS, transfers, Floyd–Warshall",
+        "**support/spanning_tree.c/h:  union-find, Kruskal, Prim",
+        "**support/tests.c/h, ui.c/h, export.c/h:  self-tests, input/colours, Graphviz .dot",
+        "**data/, others/:  datasets, slides, reports, video  (+ commit history)",
+    ], Inches(0.6), Inches(1.4), Inches(12.2), Inches(5.4), size=21, gap=8)
 
     s = d.new("References")
     d.bullets(s, [
         "K. H. Rosen, Discrete Mathematics and Its Applications, 8th ed., McGraw-Hill, 2019.",
         "T. H. Cormen et al., Introduction to Algorithms, 4th ed., MIT Press, 2022.",
         "E. W. Dijkstra, “A note on two problems in connexion with graphs,” Numer. Math., 1959.",
+        "J. B. Kruskal, 1956; R. C. Prim, 1957 (minimum spanning trees).",
         "R. E. Tarjan, “Depth-first search and linear graph algorithms,” SIAM J. Comput., 1972.",
-        "A. Hagberg et al., NetworkX (used only for testing), 2008.",
-        "AI tool: Claude (Anthropic) — used for coding and drafting assistance.",
-    ], Inches(0.6), Inches(1.4), Inches(12.2), Inches(5.4), size=21, gap=12)
+        "S. Warshall, “A theorem on Boolean matrices,” J. ACM, 1962.",
+        "Graphviz (neato) for drawing the exported .dot files.",
+        "AI tool: Claude (Anthropic), used for coding and drafting help.",
+    ], Inches(0.6), Inches(1.4), Inches(12.2), Inches(5.4), size=20, gap=10)
     return d.save(os.path.join(OUT_DIR, "final_presentation.pptx"))
 
 
