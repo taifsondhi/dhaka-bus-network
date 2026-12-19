@@ -2,7 +2,8 @@
  * ==========================================================================
  *  DHAKA BUS NETWORK AS A GRAPH
  *  CSE 173 (Discrete Mathematics), Section 4, Group 5 - North South University
- *  M.A Taif Sondhi (2211630042), Ananna Afrin Borsa (2312514042)
+ *  M.A Taif Sondhi (2211630042), Ananna Afrin Borsa (2312514042),
+ *  Arjun Bordhan (2412974643), Farhan Labib (2323799647)
  * ==========================================================================
  *  Dhaka's bus routes are modelled as an undirected weighted graph:
  *  stops are vertices, road segments between consecutive stops are edges,

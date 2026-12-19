@@ -15,6 +15,8 @@
 |---|---|
 | M.A Taif Sondhi | 2211630042 |
 | Ananna Afrin Borsa | 2312514042 |
+| Arjun Bordhan | 2412974643 |
+| Farhan Labib | 2323799647 |
 
 </div>
 
